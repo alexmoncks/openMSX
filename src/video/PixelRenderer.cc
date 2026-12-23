@@ -435,7 +435,8 @@ static constexpr bool overlap(
 
 bool PixelRenderer::checkSync(unsigned offset, EmuTime time) const
 {
-	// TODO: Because range is entire VRAM, offset == address.
+	// TODO: Because range is an entire VRAM bank, offset == address in bank.
+	unsigned address = offset + vram.bitmapVisibleWindow.getBankBase();
 
 	// If display is disabled, VRAM changes will not affect the
 	// renderer output, therefore sync is not necessary.
@@ -455,7 +456,7 @@ bool PixelRenderer::checkSync(unsigned offset, EmuTime time) const
 	switch(vdp.getDisplayMode().getBase()) {
 	case DisplayMode::GRAPHIC2:
 	case DisplayMode::GRAPHIC3:
-		if (vram.colorTable.isInside(offset)) {
+		if (vram.colorTable.isInside(address)) {
 			unsigned vramQuarter = (offset & 0x1800) >> 11;
 			unsigned mask = (vram.colorTable.getMask() & 0x1800) >> 11;
 			for (auto i : xrange(4)) {
@@ -469,7 +470,7 @@ bool PixelRenderer::checkSync(unsigned offset, EmuTime time) const
 				}
 			}
 		}
-		if (vram.patternTable.isInside(offset)) {
+		if (vram.patternTable.isInside(address)) {
 			unsigned vramQuarter = (offset & 0x1800) >> 11;
 			unsigned mask = (vram.patternTable.getMask() & 0x1800) >> 11;
 			for (auto i : xrange(4)) {
@@ -483,7 +484,7 @@ bool PixelRenderer::checkSync(unsigned offset, EmuTime time) const
 				}
 			}
 		}
-		if (vram.nameTable.isInside(offset)) {
+		if (vram.nameTable.isInside(address)) {
 			int vramLine = narrow<int>(((offset & 0x3FF) / 32) * 8);
 			if (overlap(displayY0, displayY1, vramLine, vramLine + 8)) {
 				/*fprintf(stderr,
@@ -516,9 +517,9 @@ bool PixelRenderer::checkSync(unsigned offset, EmuTime time) const
 		return true; // TODO: Implement better detection.
 	default:
 		// Range unknown; assume full range.
-		return vram.nameTable.isInside(offset)
-			|| vram.colorTable.isInside(offset)
-			|| vram.patternTable.isInside(offset);
+		return vram.nameTable.isInside(address)
+			|| vram.colorTable.isInside(address)
+			|| vram.patternTable.isInside(address);
 	}
 }
 

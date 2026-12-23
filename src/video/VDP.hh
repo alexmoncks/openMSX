@@ -289,6 +289,32 @@ public:
 		return (version & VM_V9968_NEW) != 0;
 	}
 
+	/** Has this VDP the VRAM bank registers R#28-R#30: 16 banks of 256kB. */
+	[[nodiscard]] bool hasVRAMBanks() const {
+		return hasV58();
+	}
+
+	/** The selected VRAM banks. These registers are 0 in the V9958 mode and on
+	  * VDPs that don't have them. */
+	[[nodiscard]] unsigned getCpuBank() const {
+		return controlRegs[28] & 0x0F;
+	}
+	[[nodiscard]] unsigned getCpuBankBase() const {
+		return getCpuBank() << 18;
+	}
+	[[nodiscard]] unsigned getBackgroundBank() const {
+		return controlRegs[29] & 0x0F;
+	}
+	[[nodiscard]] unsigned getSpriteBank() const {
+		return controlRegs[29] >> 4;
+	}
+	[[nodiscard]] unsigned getCommandSrcBank() const {
+		return controlRegs[30] & 0x0F;
+	}
+	[[nodiscard]] unsigned getCommandDstBank() const {
+		return controlRegs[30] >> 4;
+	}
+
 	/** Get the (fixed) palette for this MSX1 VDP.
 	  * Don't use this if it's not an MSX1 VDP!
 	  * @return an array of 16 RGB triplets
@@ -1211,6 +1237,9 @@ private:
 	/** EVR has changed.
 	  */
 	void updateAddressMask(bool evr);
+
+	/** VRAM bank registers have changed. */
+	void updateVRAMBanks(EmuTime time);
 
 	// Observer<Setting>
 	void update(const Setting& setting) noexcept override;

@@ -7,11 +7,14 @@
 
 #include "Ram.hh"
 #include "SimpleDebuggable.hh"
+#include "serialize_meta.hh"
 
 #include "Math.hh"
 
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <span>
 
 namespace openmsx {
 
@@ -177,7 +180,7 @@ public:
 		observer->updateWindow(true, time);
 		effectiveBaseMask = newBaseMask;
 		indexMask         = newIndexMask;
-		baseAddr  =  effectiveBaseMask & indexMask; // this enables window
+		baseAddr  = (effectiveBaseMask & indexMask) | bankBase; // this enables window
 		combiMask = ~effectiveBaseMask | indexMask;
 	}
 
@@ -302,14 +305,34 @@ public:
 		observer = &dummyObserver;
 	}
 
+	/** Select the 256kB VRAM bank this window looks at (V9968 with 4MB VRAM,
+	  * R#29 and R#30). Everything else in this class (base, index and size
+	  * masks) is relative to the start of that bank.
+	  * @param newBankBase Physical address of the start of the bank.
+	  * @param time The moment in emulated time this change occurs.
+	  */
+	void setBankBase(unsigned newBankBase, EmuTime time) {
+		if (newBankBase == bankBase) return;
+		observer->updateWindow(isEnabled(), time);
+		initBankBase(newBankBase);
+	}
+
+	/** Physical address of the start of the selected VRAM bank.
+	  */
+	[[nodiscard]] unsigned getBankBase() const {
+		return bankBase;
+	}
+
 	/** Test whether an address is inside this window.
 	  * "Inside" is defined as: there is at least one index in this window,
 	  * which is mapped to the given address.
 	  * TODO: Might be replaced by notify().
-	  * @param address The address to test.
+	  * @param address The (physical) address to test.
 	  * @return true iff the address is inside this window.
 	  */
 	[[nodiscard]] bool isInside(unsigned address) const {
+		// The masks only cover a single bank, so the address bits that
+		// select a bank are always set in 'combiMask'.
 		return (address & combiMask) == baseAddr;
 	}
 
@@ -354,9 +377,21 @@ private:
 	  */
 	explicit VRAMWindow(Ram& vram);
 
-	/** Pointer to the entire VRAM data.
+	/** Change the bank without notifying the observer. */
+	void initBankBase(unsigned newBankBase) {
+		data = data - bankBase + newBankBase;
+		if (isEnabled()) baseAddr = baseAddr - bankBase + newBankBase;
+		bankBase = newBankBase;
+	}
+
+	/** Pointer to the start of the selected bank in the VRAM data
+	  * (without banks: to the entire VRAM data).
 	  */
 	uint8_t* data;
+
+	/** Physical address of the selected bank, see setBankBase().
+	  */
+	unsigned bankBase = 0;
 
 	/** Observer associated with this VRAM window.
 	  * It will be called when changes occur within the window.
@@ -377,7 +412,7 @@ private:
 	  */
 	unsigned indexMask = 0;
 
-	/** Lowest address in this window.
+	/** Lowest (physical) address in this window, so including the bank.
 	  * Or -1 when this window is disabled.
 	  */
 	unsigned baseAddr = unsigned(-1); // disable window
@@ -407,6 +442,11 @@ public:
 	VDPVRAM& operator=(const VDPVRAM&) = delete;
 	VDPVRAM& operator=(VDPVRAM&&) = delete;
 
+	/** The part of the VRAM that the VDP can address without the V9968 bank
+	  * registers. VRAM sizes bigger than this are split in banks.
+	  */
+	static constexpr unsigned BANK_SIZE = 0x40000; // 256kB
+
 	VDPVRAM(VDP& vdp, unsigned size, EmuTime time);
 
 	/** Initialize VRAM content to power-up state.
@@ -423,6 +463,7 @@ public:
 	}
 
 	/** Write a byte from the command engine.
+	  * The address is relative to the command destination bank.
 	  * Synchronisation with reads by the command engine is skipped.
 	  * TODO: Replace by "cmdSync ; VRAMWindow::write".
 	  *       Note: "cmdSync", because it checks against read windows, unlike
@@ -436,7 +477,7 @@ public:
 		assert(vdp.isInsideFrame(time));
 
 		// handle mirroring and non-present ram chips
-		address &= sizeMask;
+		address = (address & sizeMask) | cmdWriteWindow.getBankBase();
 		if (address >= actualSize) [[unlikely]] {
 			// 192kb vram is mirroring is handled elsewhere
 			assert(address < 0x30000);
@@ -449,7 +490,7 @@ public:
 	}
 
 	/** Write a byte to VRAM through the CPU interface.
-	  * @param address The address to write.
+	  * @param address The physical address to write (so including the bank).
 	  * @param value The value to write.
 	  * @param time The moment in emulated time this write occurs.
 	  */
@@ -461,7 +502,7 @@ public:
 		assert(vdp.isInsideFrame(time));
 
 		// handle mirroring and non-present ram chips
-		address &= sizeMask;
+		address &= sizeMask | bankMask;
 		if (address >= actualSize) [[unlikely]] {
 			// 192kb vram is mirroring is handled elsewhere
 			assert(address < 0x30000);
@@ -485,7 +526,7 @@ public:
 	}
 
 	/** Read a byte from VRAM though the CPU interface.
-	  * @param address The address to read.
+	  * @param address The physical address to read (so including the bank).
 	  * @param time The moment in emulated time this read occurs.
 	  * @return The VRAM contents at the specified address.
 	  */
@@ -496,7 +537,7 @@ public:
 		#endif
 		assert(vdp.isInsideFrame(time));
 
-		address &= sizeMask;
+		address &= sizeMask | bankMask;
 		if (cmdWriteWindow.isInside(address)) {
 			cmdEngine->sync(time);
 		}
@@ -544,6 +585,20 @@ public:
 	  */
 	void updateEVRMode(bool mode, EmuTime time);
 
+	/** Bank used by the background planes: V9968 R#29 bits 3-0. The caller
+	  * must have synced the renderer.
+	  */
+	void setBackgroundBank(unsigned bank, EmuTime time);
+
+	/** Bank used by the sprites: V9968 R#29 bits 7-4.
+	  */
+	void setSpriteBank(unsigned bank, EmuTime time);
+
+	/** Banks read and written by the VDP commands: V9968 R#30 bits 3-0 and
+	  * 7-4. A logical operation reads its destination from the latter.
+	  */
+	void setCommandBanks(unsigned srcBank, unsigned dstBank, EmuTime time);
+
 	void setRenderer(Renderer* renderer, EmuTime time);
 
 	/** Returns the size of VRAM in bytes
@@ -573,6 +628,16 @@ public:
 	 */
 	[[nodiscard]] std::span<const uint8_t> getData() const {
 		return {data.data(), data.size()};
+	}
+
+	/** Only used by debugger: the banks the background planes and the sprites
+	 * are read from. The whole VRAM if it's not bigger than one bank.
+	 */
+	[[nodiscard]] std::span<const uint8_t> getBackgroundData() const {
+		return getBankData(bitmapVisibleWindow);
+	}
+	[[nodiscard]] std::span<const uint8_t> getSpriteData() const {
+		return getBankData(spritePatternTable);
 	}
 
 	template<typename Archive>
@@ -628,6 +693,11 @@ private:
 	}
 
 	void setSizeMask(EmuTime time);
+
+	[[nodiscard]] std::span<const uint8_t> getBankData(const VRAMWindow& window) const {
+		return getData().subspan(window.getBankBase(),
+		                         std::min(size_t(BANK_SIZE), data.size()));
+	}
 
 private:
 	/** VDP this VRAM belongs to.
@@ -689,6 +759,10 @@ private:
 	  */
 	const unsigned actualSize;
 
+	/** The address bits that select a bank, 0 if there's only one.
+	  */
+	const unsigned bankMask;
+
 	/** Corresponds to the VR bit (bit 3 in VDP register 8).
 	  */
 	bool vrMode;
@@ -708,6 +782,7 @@ private:
 	VRAMWindow spriteAttribTable;
 	VRAMWindow spritePatternTable;
 };
+SERIALIZE_CLASS_VERSION(VDPVRAM, 2);
 
 } // namespace openmsx
 

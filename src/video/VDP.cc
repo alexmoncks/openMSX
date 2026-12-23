@@ -229,13 +229,20 @@ VDP::VDP(const DeviceConfig& config)
 	if (hasV58()) {
 		controlValueMasks[21] |= 0x01;
 	}
+	if (hasVRAMBanks()) {
+		controlValueMasks[28] = 0x0F; // CPU
+		controlValueMasks[29] = 0xFF; // sprites, background
+		controlValueMasks[30] = 0xFF; // command destination, source
+	}
 
 	resetInit(); // must be done early to avoid UMRs
 
 	// Video RAM.
 	EmuTime time = getCurrentTime();
 	unsigned vramSize;
-	if (hasEVR()) {
+	if (hasVRAMBanks()) {
+		vramSize = 4096;
+	} else if (hasEVR()) {
 		vramSize = 256;
 	} else {
 		vramSize = (isMSX1VDP() ? 16 : config.getChildDataAsInt("vram", 0));
@@ -439,6 +446,7 @@ void VDP::reset(EmuTime time)
 		updateAddressMask(isEVR());
 		vram->updateEVRMode(isEVR(), time);
 	}
+	updateVRAMBanks(time);
 
 	// Tell the subsystems of the new mask values.
 	resetMasks(time);
@@ -1026,6 +1034,7 @@ void VDP::executeCpuVramAccess(EmuTime time)
 			return false;
 		}
 	}();
+	addr |= getCpuBankBase(); // after interleaving
 	if (doAccess) {
 		if (cpuVramReqIsRead) {
 			cpuVramData = vram->cpuRead(addr, time);
@@ -1212,6 +1221,11 @@ void VDP::changeRegister(uint8_t reg, uint8_t val, EmuTime time)
 		return;
 	}
 
+	if (reg == one_of(28, 29, 30) && !isEVR()) {
+		// The VRAM bank registers can't be written in the V9958 mode.
+		return;
+	}
+
 	// Make sure only bits that actually exist are written.
 	val &= controlValueMasks[reg];
 	// Determine the difference between new and old value.
@@ -1349,6 +1363,11 @@ void VDP::changeRegister(uint8_t reg, uint8_t val, EmuTime time)
 		if (hasV58() && (change & 0x01)) {
 			// V9968 (new register layout): bit 0 = 0 also selects the
 			// 256kB VRAM mode, as in the FPGA (reg_vram256k_mode).
+			if (val & 0x01) {
+				// The V9958 mode selects bank 0 everywhere. These
+				// registers can still be written at this point.
+				for (uint8_t r : {28, 29, 30}) changeRegister(r, 0, time);
+			}
 			updateAddressMask((val & 0x01) == 0);
 			vram->updateEVRMode((val & 0x01) == 0, time);
 		}
@@ -1379,6 +1398,14 @@ void VDP::changeRegister(uint8_t reg, uint8_t val, EmuTime time)
 		break;
 	case 27:
 		renderer->updateHorizontalScrollLow(val, time);
+		break;
+	case 29:
+		if (change & 0x0F) {
+			// Nothing changes for the name table inside the bank, this
+			// draws everything up to now from the old bank.
+			renderer->updateNameBase(
+				(controlRegs[2] << 10) | ~(~0u << 10), time);
+		}
 		break;
 	}
 
@@ -1469,7 +1496,19 @@ void VDP::changeRegister(uint8_t reg, uint8_t val, EmuTime time)
 			updateNameBase(time);
 		}
 		break;
+	case 29:
+	case 30:
+		updateVRAMBanks(time);
+		break;
 	}
+}
+
+void VDP::updateVRAMBanks(EmuTime time)
+{
+	// R#28 (CPU) is used directly in executeCpuVramAccess().
+	vram->setBackgroundBank(getBackgroundBank(), time);
+	vram->setSpriteBank(getSpriteBank(), time);
+	vram->setCommandBanks(getCommandSrcBank(), getCommandDstBank(), time);
 }
 
 void VDP::syncAtNextLine(SyncBase& type, EmuTime time) const
@@ -2240,6 +2279,7 @@ void VDP::serialize(Archive& ar, unsigned serVersion)
 	             "spriteChecker", *spriteChecker, // must come after displayMode
 	             "vram",          *vram); // must come after controlRegs and after spriteChecker
 	if constexpr (Archive::IS_LOADER) {
+		if (hasV58()) updateAddressMask(isEVR()); // not serialized
 		pendingCpuAccess = syncCpuVramAccess.isPending().has_value();
 		update(tooFastAccess);
 	}

@@ -539,7 +539,7 @@ void ImGuiBitmapViewer::paint(MSXMotherBoard* motherBoard)
 		if (color0 < 16) palette[0] = palette[color0];
 
 		MemBuffer<uint32_t> pixels(512 * 256 * 4 * 2); // max size: screen 6/7, show all pages
-		renderBitmap(vram.getData(), palette, vdp->isEPAL(), mode, height, page,
+		renderBitmap(vram.getBackgroundData(), palette, vdp->isEPAL(), mode, height, page,
 				pixels.data());
 		if (!bitmapTex) {
 			bitmapTex.emplace(false, false); // no interpolation, no wrapping
@@ -670,7 +670,7 @@ void ImGuiBitmapViewer::paint(MSXMotherBoard* motherBoard)
 				default: assert(false);
 				}
 
-				auto value = vram.getData()[physAddr];
+				auto value = vram.getBackgroundData()[physAddr];
 				auto color = [&] -> uint8_t {
 					switch (mode) {
 					case SCR5: case SCR7: case SCR7NP:
@@ -697,6 +697,10 @@ void ImGuiBitmapViewer::paint(MSXMotherBoard* motherBoard)
 					ImGui::TextUnformatted("(log)/0x"sv); hex5(physAddr);
 					ImGui::SameLine(0.0f, 0.0f);
 					ImGui::TextUnformatted("(phys)"sv);
+				}
+				if (vdp->hasVRAMBanks()) {
+					ImGui::SameLine();
+					ImGui::StrCat("  bank=", vdp->getBackgroundBank());
 				}
 				ImGui::SameLine();
 				ImGui::TextUnformatted(" value=0x"sv); hex2(value);

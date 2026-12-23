@@ -82,7 +82,7 @@ void ImGuiCharacter::paint(MSXMotherBoard* motherBoard)
 	im::Window(title.c_str(), &show, [&]{
 		auto* vdp = dynamic_cast<VDP*>(motherBoard->findDevice("VDP")); // TODO name based OK?
 		if (!vdp) return;
-		const auto& vram = vdp->getVRAM().getData();
+		const auto& vram = vdp->getVRAM().getBackgroundData();
 
 		int vdpMode = [&] {
 			auto base = vdp->getDisplayMode().getBase();

@@ -35,6 +35,8 @@ VRAMWindow::VRAMWindow(Ram& vram)
  *   between interleaving and extended VRAM can be tricky, for example the
  *   size of this debuggable would have to be 256kB to be able to access the
  *   complete extended VRAM in interleaved mode.
+ * - On a V9968 with 4MB VRAM this is (the first half of) the bank that is
+ *   selected for the CPU in R#28.
  */
 VDPVRAM::LogicalVRAMDebuggable::LogicalVRAMDebuggable(const VDP& vdp_)
 	: SimpleDebuggable(vdp_.getMotherBoard(), vdp_.getName() == "VDP" ? "VRAM" :
@@ -59,14 +61,14 @@ unsigned VDPVRAM::LogicalVRAMDebuggable::transform(unsigned address)
 uint8_t VDPVRAM::LogicalVRAMDebuggable::read(unsigned address, EmuTime time)
 {
 	auto& vram = OUTER(VDPVRAM, logicalVRAMDebug);
-	return vram.cpuRead(transform(address), time);
+	return vram.cpuRead(vram.vdp.getCpuBankBase() | transform(address), time);
 }
 
 void VDPVRAM::LogicalVRAMDebuggable::write(
 	unsigned address, uint8_t value, EmuTime time)
 {
 	auto& vram = OUTER(VDPVRAM, logicalVRAMDebug);
-	vram.cpuWrite(transform(address), value, time);
+	vram.cpuWrite(vram.vdp.getCpuBankBase() | transform(address), value, time);
 }
 
 
@@ -113,6 +115,7 @@ VDPVRAM::VDPVRAM(VDP& vdp_, unsigned size, EmuTime time)
 	, logicalVRAMDebug (vdp)
 	, physicalVRAMDebug(vdp, size)
 	, actualSize(size)
+	, bankMask((size > BANK_SIZE) ? ((size - 1) & ~(BANK_SIZE - 1)) : 0)
 	, vrMode(vdp.getVRMode())
 	, evrMode(vdp.isEVR())
 	, cmdReadWindow(data)
@@ -125,6 +128,7 @@ VDPVRAM::VDPVRAM(VDP& vdp_, unsigned size, EmuTime time)
 	, spriteAttribTable(data)
 	, spritePatternTable(data)
 {
+	assert((size <= BANK_SIZE) || std::has_single_bit(size));
 	setSizeMask(time);
 
 	// Whole VRAM is cacheable.
@@ -172,12 +176,14 @@ void VDPVRAM::updateSpritesEnabled(bool enabled, EmuTime time)
 
 void VDPVRAM::setSizeMask(EmuTime time)
 {
+	// The bank bits (V9968 with 4MB) are not part of this mask.
+	unsigned size = std::min(std::bit_ceil(actualSize), BANK_SIZE);
 	unsigned newSizeMask = (
 		  vrMode
 		// VR = 1: 64K address space, CAS0/1 is determined by A16
-		? (std::bit_ceil(actualSize) - 1) | (1u << 16)
+		? (size - 1) | (1u << 16)
 		// VR = 0: 16K address space, CAS0/1 is determined by A14
-		: (std::min(std::bit_ceil(actualSize), 0x4000u) - 1) | (1u << 14)
+		: (std::min(size, 0x4000u) - 1) | (1u << 14)
 		) | (1u << 17); // CASX (expansion RAM) is always relevant
 
 	if (evrMode) {
@@ -236,6 +242,35 @@ void VDPVRAM::updateEVRMode(bool newEVRMode, EmuTime time)
 	}
 	evrMode = newEVRMode;
 	setSizeMask(time);
+}
+
+void VDPVRAM::setBackgroundBank(unsigned bank, EmuTime time)
+{
+	unsigned base = (bank * BANK_SIZE) & bankMask;
+	nameTable          .setBankBase(base, time);
+	colorTable         .setBankBase(base, time);
+	patternTable       .setBankBase(base, time);
+	bitmapVisibleWindow.setBankBase(base, time);
+	bitmapCacheWindow  .setBankBase(base, time);
+}
+
+void VDPVRAM::setSpriteBank(unsigned bank, EmuTime time)
+{
+	unsigned base = (bank * BANK_SIZE) & bankMask;
+	spriteAttribTable .setBankBase(base, time);
+	spritePatternTable.setBankBase(base, time);
+}
+
+void VDPVRAM::setCommandBanks(unsigned srcBank, unsigned dstBank, EmuTime time)
+{
+	unsigned srcBase = (srcBank * BANK_SIZE) & bankMask;
+	unsigned dstBase = (dstBank * BANK_SIZE) & bankMask;
+	if (srcBase == cmdReadWindow .getBankBase() &&
+	    dstBase == cmdWriteWindow.getBankBase()) return;
+	// A command that is already running uses the new banks from now on.
+	cmdEngine->sync(time);
+	cmdReadWindow .setBankBase(srcBase, time);
+	cmdWriteWindow.setBankBase(dstBase, time);
 }
 
 void VDPVRAM::setRenderer(Renderer* newRenderer, EmuTime time)
@@ -332,15 +367,34 @@ void VRAMWindow::serialize(Archive& ar, unsigned /*version*/)
 	}
 }
 
+// version 1: initial version
+// version 2: V9968 (new register layout) has 4MB instead of 256kB
 template<typename Archive>
-void VDPVRAM::serialize(Archive& ar, unsigned /*version*/)
+void VDPVRAM::serialize(Archive& ar, unsigned version)
 {
 	if constexpr (Archive::IS_LOADER) {
 		vrMode = vdp.getVRMode();
+		evrMode = vdp.isEVR();
 		setSizeMask(static_cast<MSXDevice&>(vdp).getCurrentTime());
+
+		auto initBank = [&](unsigned bank, auto&... windows) {
+			(windows.initBankBase((bank * BANK_SIZE) & bankMask), ...);
+		};
+		initBank(vdp.getBackgroundBank(), nameTable, colorTable, patternTable,
+		         bitmapVisibleWindow, bitmapCacheWindow);
+		initBank(vdp.getSpriteBank(), spriteAttribTable, spritePatternTable);
+		initBank(vdp.getCommandSrcBank(), cmdReadWindow);
+		initBank(vdp.getCommandDstBank(), cmdWriteWindow);
 	}
 
-	ar.serialize_blob("data", std::span{data.data(), actualSize});
+	if (ar.versionAtLeast(version, 2)) {
+		ar.serialize_blob("data", std::span{data.data(), actualSize});
+	} else {
+		assert(Archive::IS_LOADER);
+		auto oldSize = std::min(actualSize, BANK_SIZE);
+		ar.serialize_blob("data", std::span{data.data(), oldSize});
+		std::ranges::fill(std::span{data.data(), actualSize}.subspan(oldSize), 0);
+	}
 	ar.serialize("cmdReadWindow",       cmdReadWindow,
 	             "cmdWriteWindow",      cmdWriteWindow,
 	             "nameTable",           nameTable,

@@ -124,6 +124,31 @@ now masked to the pixel width first (`COL & COLOR_MASK`), as LINE already did
 and as HRA!'s `vdp_command.v` does; with CLR = 90h in SCREEN 5 a pixel at an odd
 X wrote the whole byte and changed its neighbour.
 
+## 4 MB of VRAM
+
+The `V9968` (new register layout) has 4 MB of VRAM in 16 banks of 256 KB, as
+HRA!'s V9968. `<vram>` in the machine description is ignored for it.
+
+| Register | Bits 7-4 | Bits 3-0 |
+|---|---|---|
+| R#28 | - | CPU (ports 98h) |
+| R#29 | sprites | background |
+| R#30 | command destination | command source |
+
+- The bank is added after the SCREEN 7/8 interleaving, and every address wraps
+  inside its bank. A logical operation reads its destination from the
+  destination bank; POINT, SRCH and the LFMM font read the source bank.
+- With R#21 bit 0 = 1 (V9958 mode) the three registers are 0 and can't be
+  written.
+- geo3d does not write R#30: it draws in the destination bank, with textures
+  from the source bank, that the program has selected.
+- The debuggable `physical VRAM` shows the whole 4 MB; `VRAM` shows the first
+  128 KB of the CPU's bank. The bitmap, tile and sprite viewers follow R#29.
+- Savestates made with 256 KB still load.
+- Not emulated: the FPGA ignores these registers (and R#20, R#21) until the
+  extended registers are unlocked by writing bit 7 = 0 to the fifth port
+  (9Ch). Here they always work, so test the unlocking on the real cartridge.
+
 ## Checks
 
 - `tools/geo3d_replay` (build: `g++ -std=c++23 -O2 -Isrc/video
@@ -134,6 +159,8 @@ X wrote the whole byte and changed its neighbour.
   LRMM commands).
 - `tools/geo3d_smoke.tcl`: loads the extension, checks the idle status and one
   RUN with a known LINE.
+- `tools/vram4m_test.tcl` (no extension needed): the VRAM banks for the CPU, the
+  commands, the sprites, the V9958 mode and savestates.
 - The demo ROM runs through all its demos; its music chip detection finds the
   PSG, an SCC, an OPL3 and a MoonSound (OPL4) as expected.
 
@@ -142,6 +169,9 @@ X wrote the whole byte and changed its neighbour.
 - geo3d here is not cycle exact: the geometry takes no emulated time, and each
   command is issued as soon as the VDP is idle. The fork's VDP timing is itself
   approximate (see `src/video/ToDo.txt`).
+- LFMM with more than one character per command can draw too wide: when the
+  command is interrupted it starts again with the full width. Its font address
+  is not interleaved in SCREEN 7/8, as it is in HRA!'s v0.99.16.
 - The demo ROM for real hardware (88h) has not been run on the cartridge profile yet.
 
 ## Building for Windows

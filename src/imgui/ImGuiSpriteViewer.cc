@@ -214,7 +214,7 @@ void ImGuiSpriteViewer::paint(MSXMotherBoard* motherBoard)
 	im::Window(title.c_str(), &show, [&]{
 		auto* vdp = dynamic_cast<VDP*>(motherBoard->findDevice("VDP")); // TODO name based OK?
 		if (!vdp) return;
-		const auto& vram = vdp->getVRAM().getData();
+		const auto& vram = vdp->getVRAM().getSpriteData();
 
 		auto modeToStr = [](int mode) {
 			if (mode == 0) return "no sprites";
