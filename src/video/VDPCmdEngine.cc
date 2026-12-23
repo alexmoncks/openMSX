@@ -2888,7 +2888,7 @@ loop:		if (calculator.limitReached()) [[unlikely]] { phase = 0; break; }
 			if ((signed)WSX <= x && x <= (signed)WEX && (signed)WSY <= y && y <= (signed)WEY) {
 			    tmpSrc = Mode::point(vram, (unsigned)x, (unsigned)y, vdp.isEVR(), srcExt, vdp.isPlanar());
 			} else {
-				tmpSrc = COL;
+				tmpSrc = COL & Mode::COLOR_MASK; // the colour is masked to the pixel width, as for LINE
 			}
 		} else {
 		       tmpSrc = 0xFF;
@@ -2995,7 +2995,7 @@ loop:		if (calculator.limitReached()) [[unlikely]] { phase = 0; break; }
 			if ((signed)WSX <= x && x <= (signed)WEX && (signed)WSY <= y && y <= (signed)WEY) {
 			    tmpSrc = Mode::point(vram, x, y, vdp.isEVR(), srcExt, vdp.isPlanar());
 			} else {
-				tmpSrc = COL;
+				tmpSrc = COL & Mode::COLOR_MASK; // the colour is masked to the pixel width, as for LINE
 			}
 		} else {
 		       tmpSrc = 0xFF;
@@ -3208,7 +3208,7 @@ unsigned VDPCmdEngine::approxLrmm(EmuTime time)
 			if ((signed)WSX <= x && x <= (signed)WEX && (signed)WSY <= y && y <= (signed)WEY) {
 				tmpSrc = Mode::point(vram, x, y, evr, srcExt, planar);
 			} else {
-				tmpSrc = COL;
+				tmpSrc = COL & Mode::COLOR_MASK; // the colour is masked to the pixel width, as for LINE
 			}
 		} else {
 			tmpSrc = 0xFF;
