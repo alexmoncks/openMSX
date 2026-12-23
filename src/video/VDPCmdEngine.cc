@@ -2572,6 +2572,103 @@ void VDPCmdEngine::executeHmmcHs(EmuTime limit)
 	nextAccessSlotHs(limit); // inaccurate, but avoid assert
 }
 
+/** The state of LFMM, shared by the variants below. It follows the c_lfmm cases
+  * in HRA!'s vdp_command.v. The command draws NX characters of 8 x NY dots, one
+  * character after the other:
+  *   ANX: characters left       ANY: rows left in this character
+  *   fontDX: X of this character ADX, ADY: current dot
+  *   fontWidthCount: dots left in this font byte, 0: the next one must be read
+  *   ASA: address of the current font byte, as the CPU sees it
+  * None of these can be recalculated from the registers: the command can be
+  * interrupted (and resumed) at any dot, and DX changes after each character.
+  */
+void VDPCmdEngine::initLfmm()
+{
+	NY &= getYBitMask(vdp.isEVR());
+	fontDX = DX;
+	ADX = DX;
+	ADY = DY;
+	ANX = NX ? NX : 2048;
+	ANY = NY ? NY : (getYBitMask(vdp.isEVR()) + 1);
+	fontWidthCount = 0;
+}
+
+/** The font address is an address as the CPU sees it, so since v0.99.7 of the
+  * V9968 it is interleaved in SCREEN 7 and 8.
+  */
+unsigned VDPCmdEngine::getFontAddress() const
+{
+	if (vdp.hasV58() && vdp.isPlanar()) {
+		return (ASA & 0x20000) | ((ASA & 1) << 16) | ((ASA >> 1) & 0x0FFFF);
+	}
+	return ASA;
+}
+
+/** Go to the next dot, returns true if there is none.
+  */
+template<typename Mode>
+bool VDPCmdEngine::nextLfmmDot()
+{
+	unsigned nextX = (ADX + ((ARG & DIX) ? -1 : 1)) & 0x3FF;
+	bool xEdge = nextX >= Mode::PIXELS_PER_LINE; // also when going below 0
+	bool lastDot = fontWidthCount == 1;
+	if (!lastDot && !xEdge) {
+		ADX = nextX;
+		--fontWidthCount;
+		return false;
+	}
+
+	// End of this row, the screen edge drops the rest of the font byte.
+	fontWidthCount = 0;
+	bool yEdge = (ARG & DIY) && (ADY == 0);
+	bool lastRow = ANY == 1;
+	// At the top of the screen the invisible rows of the font are skipped.
+	ASA = (ASA + ((yEdge && !lastRow) ? ANY : 1)) & 0x3FFFF;
+	if (!lastRow && !yEdge) {
+		ADX = fontDX;
+		ADY = (ADY + ((ARG & DIY) ? -1 : 1)) & 2047;
+		--ANY;
+		return false;
+	}
+
+	// End of this character. DX moves to the next one, unless this one was
+	// cut off by the edge.
+	if (lastDot) {
+		fontDX = nextX & 0x1FF;
+		DX = fontDX;
+	}
+	ADX = fontDX;
+	ADY = DY;
+	ANY = NY ? NY : (getYBitMask(vdp.isEVR()) + 1);
+	return xEdge || (--ANX == 0);
+}
+
+/** Underestimation of the time LFMM still needs, see calcFinishTime().
+  */
+template<typename Mode>
+void VDPCmdEngine::calcFinishTimeLfmm(unsigned ticksPerPixel)
+{
+	if (!CMD) return;
+	auto rows = [&](unsigned y, unsigned n) {
+		return (ARG & DIY) ? std::min(n, y + 1) : n;
+	};
+	unsigned width = (fontDX >= Mode::PIXELS_PER_LINE) ? 1
+	               : (ARG & DIX) ? (fontDX + 1)
+	               : (Mode::PIXELS_PER_LINE - fontDX);
+	unsigned dots = (rows(ADY, ANY) - 1) * std::min(width, 8u);
+	if (width > 8) { // whole characters after this one
+		unsigned all = NY ? NY : (getYBitMask(vdp.isEVR()) + 1);
+		dots += std::min(ANX - 1, width / 8 - 1) * 8 * rows(DY, all);
+	}
+	if (vdp.getBrokenCmdTiming()) {
+		setStatusChangeTime(EmuTime::zero()); // will finish soon
+		return;
+	}
+	auto t = VDP::VDPClock::duration(ticksPerPixel);
+	t *= dots;
+	setStatusChangeTime(engineTime + t);
+}
+
 /** Logical draw font VRAM -> VRAM.
   */
 template<typename Mode>
@@ -2579,29 +2676,15 @@ void VDPCmdEngine::startLfmm(EmuTime time)
 {
 	setReadMask(time, vram, vdp.hasEVR(), true);	//vram.cmdReadWindow .setMask(0x3FFFF, ~0u << 18, time);
 	setWriteMask(time, vram, vdp.hasEVR(), true);	//vram.cmdWriteWindow.setMask(0x3FFFF, ~0u << 18, time);
-	NY &= getYBitMask(vdp.isEVR());
-	unsigned tmpNX = clipNX_1_pixel<Mode>(DX, NX * 8, ARG);
-	unsigned tmpNY = NY;
-	ADX = DX;
-	ADY = DY;
-	ANX = tmpNX;
-	ANY = tmpNY;
-	bool srcExt  = getMXS(ARG, vdp.hasEVR());
-	fontWidthCount = 0;
+	initLfmm();
 	nextAccessSlot(time);
-	calcFinishTime(tmpNX, tmpNY, 64 + 32 + 24);
+	calcFinishTimeLfmm<Mode>(64 + 32 + 24);
 	phase = 0;
 }
 
 template<typename Mode, typename LogOp>
 void VDPCmdEngine::executeLfmm(EmuTime limit)
 {
-	NY &= getYBitMask(vdp.isEVR());
-	unsigned tmpNX = clipNX_1_pixel<Mode>(DX, NX * 8, ARG);
-	unsigned tmpNY = NY;
-	int TX = (ARG & DIX) ? -1 : 1;
-	int TY = (ARG & DIY) ? -1 : 1;
-	ANX = clipNX_1_pixel<Mode>(ADX, ANX, ARG);
 	bool dstExt  = getMXD(ARG, vdp.hasEVR());
 	bool doPset  = !dstExt || hasExtendedVRAM;
 	unsigned dstAddr = Mode::addressOf(ADX, ADY, vdp.isEVR(), dstExt, vdp.isPlanar());
@@ -2611,7 +2694,7 @@ void VDPCmdEngine::executeLfmm(EmuTime limit)
 	case 0:
 loop:	if (calculator.limitReached()) [[unlikely]] { phase = 0; break; }
 		if (fontWidthCount <= 0) {
-			tmpSrc = vram.cmdReadWindow.readNP(ASA++);
+			tmpSrc = vram.cmdReadWindow.readNP(getFontAddress());
 			fontWidthCount = 8;
 			calculator.next(Delta::D1);
 		}
@@ -2632,28 +2715,9 @@ loop:	if (calculator.limitReached()) [[unlikely]] { phase = 0; break; }
 			           tmpDst, col, LogOp());
 		}
 		tmpSrc <<= 1;
-		fontWidthCount--;
-		ADX += TX;
-		if (--ANX == 0 || fontWidthCount == 0) {
-			fontWidthCount = 0;
-			if (--ANY == 0) {
-				ANY = NY;
-				ADY = DY;
-				DX += TX * 8;
-				if (tmpNX < 8) {
-					tmpNX = 0;
-				} else {
-					tmpNX -= 8;
-				}
-			} else {
-				ADY += TY;
-			}
-			ADX = DX;
-			ANX = tmpNX;
-			if (tmpNX <= 0) {
-				commandDone(calculator.getTime());
-				break;
-			}
+		if (nextLfmmDot<Mode>()) {
+			commandDone(calculator.getTime());
+			break;
 		}
 		dstAddr = Mode::addressOf(ADX, ADY, vdp.isEVR(), dstExt, vdp.isPlanar());
 		calculator.next(Delta::D1);
@@ -2663,7 +2727,7 @@ loop:	if (calculator.limitReached()) [[unlikely]] { phase = 0; break; }
 		UNREACHABLE;
 	}
 	engineTime = calculator.getTime();
-	this->calcFinishTime(tmpNX, tmpNY, 64 + 32 + 24);
+	calcFinishTimeLfmm<Mode>(64 + 32 + 24);
 }
 
 template<typename Mode>
@@ -2671,29 +2735,15 @@ void VDPCmdEngine::startLfmmHs(EmuTime time)
 {
 	setReadMask(time, vram, vdp.hasEVR(), true);	//vram.cmdReadWindow .setMask(0x3FFFF, ~0u << 18, time);
 	setWriteMask(time, vram, vdp.hasEVR(), true);	//vram.cmdWriteWindow.setMask(0x3FFFF, ~0u << 18, time);
-	NY &= getYBitMask(vdp.isEVR());
-	unsigned tmpNX = clipNX_1_pixel<Mode>(DX, NX * 8, ARG);
-	unsigned tmpNY = NY;
-	ADX = DX;
-	ADY = DY;
-	ANX = tmpNX;
-	ANY = tmpNY;
-	bool srcExt  = getMXS(ARG, vdp.hasEVR());
-	fontWidthCount = 0;
-	nextAccessSlotHs(time, 1, isHS() ? 0 : waitLfmm, checkCache(false, ASA));
-	calcFinishTime(tmpNX, tmpNY, isHS() ? (1 + 1 + 1) : (1 + 1 + 1 + waitLfmm + waitLfmm + waitLfmm));
+	initLfmm();
+	nextAccessSlotHs(time, 1, isHS() ? 0 : waitLfmm, checkCache(false, getFontAddress()));
+	calcFinishTimeLfmm<Mode>(isHS() ? (1 + 1 + 1) : (1 + 1 + 1 + waitLfmm + waitLfmm + waitLfmm));
 	phase = 0;
 }
 
 template<typename Mode, typename LogOp>
 void VDPCmdEngine::executeLfmmHs(EmuTime limit)
 {
-	NY &= getYBitMask(vdp.isEVR());
-	unsigned tmpNX = clipNX_1_pixel<Mode>(DX, NX * 8, ARG);
-	unsigned tmpNY = NY;
-	int TX = (ARG & DIX) ? -1 : 1;
-	int TY = (ARG & DIY) ? -1 : 1;
-	ANX = clipNX_1_pixel<Mode>(ADX, ANX, ARG);
 	bool dstExt  = getMXD(ARG, vdp.hasEVR());
 	bool doPset  = !dstExt || hasExtendedVRAM;
 	unsigned dstAddr = Mode::addressOf(ADX, ADY, vdp.isEVR(), dstExt, vdp.isPlanar());
@@ -2703,7 +2753,7 @@ void VDPCmdEngine::executeLfmmHs(EmuTime limit)
 	case 0:
 loop:	if (calculator.limitReached()) [[unlikely]] { phase = 0; break; }
 		if (fontWidthCount <= 0) {
-			tmpSrc = vram.cmdReadWindow.readNP(ASA++);
+			tmpSrc = vram.cmdReadWindow.readNP(getFontAddress());
 			fontWidthCount = 8;
 		}
 		calculator.nextHs(1, isHS() ? 0 : waitLfmm, checkCache(false, dstAddr));
@@ -2724,33 +2774,14 @@ loop:	if (calculator.limitReached()) [[unlikely]] { phase = 0; break; }
 			           tmpDst, col, LogOp());
 		}
 		tmpSrc <<= 1;
-		fontWidthCount--;
-		ADX += TX;
-		if (--ANX == 0 || fontWidthCount == 0) {
-			fontWidthCount = 0;
-			if (--ANY == 0) {
-				ANY = NY;
-				ADY = DY;
-				DX += TX * 8;
-				if (tmpNX < 8) {
-					tmpNX = 0;
-				} else {
-					tmpNX -= 8;
-				}
-			} else {
-				ADY += TY;
-			}
-			ADX = DX;
-			ANX = tmpNX;
-			if (tmpNX <= 0) {
-				calculator.nextHs(0, 0, flushCache());
-				commandDone(calculator.getTime());
-				break;
-			}
+		if (nextLfmmDot<Mode>()) {
+			calculator.nextHs(0, 0, flushCache());
+			commandDone(calculator.getTime());
+			break;
 		}
 		dstAddr = Mode::addressOf(ADX, ADY, vdp.isEVR(), dstExt, vdp.isPlanar());
 		if (fontWidthCount <= 0) {
-			calculator.nextHs(1, isHS() ? 0 : waitLfmm, checkCache(false, ASA));
+			calculator.nextHs(1, isHS() ? 0 : waitLfmm, checkCache(false, getFontAddress()));
 		}
 		goto loop;
 	}
@@ -2758,7 +2789,7 @@ loop:	if (calculator.limitReached()) [[unlikely]] { phase = 0; break; }
 		UNREACHABLE;
 	}
 	engineTime = calculator.getTime();
-	this->calcFinishTime(tmpNX, tmpNY, isHS() ? (1 + 1 + 1) : (1 + 1 + 1 + waitLfmm + waitLfmm + waitLfmm));
+	calcFinishTimeLfmm<Mode>(isHS() ? (1 + 1 + 1) : (1 + 1 + 1 + waitLfmm + waitLfmm + waitLfmm));
 }
 
 /** Logical draw font CPU -> VRAM.
@@ -5208,6 +5239,7 @@ void VDPCmdEngine::commandDone(EmuTime time)
 // version 3: added 'phase', 'tmpSrc', 'tmpDst'
 // version 5: added 'approx', 'approxDone', 'approxEnd'
 // version 6: added 'fillSpan' and the LINE registers it puts back
+// version 7: added the state of LFMM and LFMC
 // version 4: added 'lastXXX'. This is only used for debugging, so you could ask
 //            why this needs to be serialized. Maybe for savestate/replay-files
 //            it's not super useful, but it is important for reverse during a
@@ -5281,6 +5313,26 @@ void VDPCmdEngine::serialize(Archive& ar, unsigned version)
 	} else {
 		assert(Archive::IS_LOADER);
 		fillSpan = false;
+	}
+
+	if (ar.versionAtLeast(version, 7)) {
+		ar.serialize("ANY",            ANY,
+		             "ADY",            ADY,
+		             "ASA",            ASA,
+		             "fontDX",         fontDX,
+		             "fontWidthCount", fontWidthCount,
+		             "fontColor",      fontColor);
+	} else {
+		assert(Archive::IS_LOADER);
+		// The font address is not in older savestates. This is right
+		// unless LFMM has advanced it; an LFMM that was running then
+		// starts again.
+		ASA = ((SY & 0x03) << 16) | (SX & 0xFFFF);
+		fontColor = COL;
+		if ((CMD >> 4) == 0x1) {
+			initLfmm();
+			phase = 0;
+		}
 	}
 
 	if (ar.versionAtLeast(version, 4)) {

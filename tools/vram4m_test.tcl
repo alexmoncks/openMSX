@@ -119,10 +119,8 @@ proc main {} {
 		expr {srand(100 + $scr)}
 		set list {}
 		foreach c {0x80 0x83 0x90 0x93 0x98 0xC0 0xD0 0xE0 0x70 0x73 0x50 0x10 0x18 0x30 0x33 0x80 0xD0 0x90} {
-			# LFMM: one character wide, wider ones depend on the timing (an
-			# interrupted command starts again with the full width)
 			lappend list [list [rnd $w] [rnd $h] [rnd $w] [rnd $h] \
-				[expr {($c & 0xF0) == 0x10 ? 1 : [rnd 60] + 1}] [expr {[rnd 40] + 1}] [rnd 256] 0 $c]
+				[expr {[rnd 60] + 1}] [expr {[rnd 40] + 1}] [rnd 256] 0 $c]
 		}
 		foreach b {0 11 15} {
 			setbank $b $n0
@@ -137,7 +135,7 @@ proc main {} {
 		# source and destination in different banks
 		setbank 3 $n0; setbank 12 $n1; setbank 0 $n1
 		vreg 30 0xC3
-		foreach c {0x10 0x30} name {LFMM LRMM} nx {1 40} {
+		foreach c {0x10 0x30} name {LFMM LRMM} nx {5 40} {
 			# reference: source and destination in bank 1, which holds the
 			# source data in its first half and the destination in the other
 			vreg 30 0x11

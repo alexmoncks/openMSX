@@ -124,6 +124,12 @@ now masked to the pixel width first (`COL & COLOR_MASK`), as LINE already did
 and as HRA!'s `vdp_command.v` does; with CLR = 90h in SCREEN 5 a pixel at an odd
 X wrote the whole byte and changed its neighbour.
 
+LFMM: the state of the command (character, row and dot) is kept while it is
+interrupted. It was recalculated from NX and DX, so with more than one
+character the result depended on the timing and could be too wide. It follows
+`vdp_command.v` at the screen edges too, and since the font address is one as
+the CPU sees it, it is interleaved in SCREEN 7/8 (V9968 v0.99.7 and later).
+
 ## 4 MB of VRAM
 
 The `V9968` (new register layout) has 4 MB of VRAM in 16 banks of 256 KB, as
@@ -159,6 +165,9 @@ HRA!'s V9968. `<vram>` in the machine description is ignored for it.
   LRMM commands).
 - `tools/geo3d_smoke.tcl`: loads the extension, checks the idle status and one
   RUN with a known LINE.
+- `tools/lfmm_test.tcl` (no extension needed): 1000 pseudo-random LFMM commands
+  in SCREEN 5-8 (screen edges, DIX/DIY, NX = 0, NY = 0, strings) give the same
+  VRAM as HRA!'s `vdp_command.v`; a savestate in the middle of a command.
 - `tools/vram4m_test.tcl` (no extension needed): the VRAM banks for the CPU, the
   commands, the sprites, the V9958 mode and savestates.
 - The demo ROM runs through all its demos; its music chip detection finds the
@@ -169,9 +178,6 @@ HRA!'s V9968. `<vram>` in the machine description is ignored for it.
 - geo3d here is not cycle exact: the geometry takes no emulated time, and each
   command is issued as soon as the VDP is idle. The fork's VDP timing is itself
   approximate (see `src/video/ToDo.txt`).
-- LFMM with more than one character per command can draw too wide: when the
-  command is interrupted it starts again with the full width. Its font address
-  is not interleaved in SCREEN 7/8, as it is in HRA!'s v0.99.16.
 - The demo ROM for real hardware (88h) has not been run on the cartridge profile yet.
 
 ## Building for Windows

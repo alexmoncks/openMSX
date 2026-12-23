@@ -308,6 +308,11 @@ private:
 	void setStatusChangeTime(EmuTime t);
 	void calcFinishTime(unsigned NX, unsigned NY, unsigned ticksPerPixel);
 
+	void initLfmm();
+	[[nodiscard]] unsigned getFontAddress() const;
+	template<typename Mode> [[nodiscard]] bool nextLfmmDot();
+	template<typename Mode> void calcFinishTimeLfmm(unsigned ticksPerPixel);
+
 	                        void startAbrt(EmuTime time);
 	                        void startPoint(EmuTime time);
 	                        void startPset(EmuTime time);
@@ -494,6 +499,7 @@ private:
 	unsigned ANY{0};			// Y-loop every 8 horizontal dots (use for LFMM)
 	unsigned ADY{0};			// Y-loop every 8 horizontal dots (use for LFMM)
 	unsigned ASA{0};			// source address (use for LFMM)
+	unsigned fontDX{0};			// X of the current character (use for LFMM)
 	unsigned fontWidthCount{0};	// Font width counter (use for LFMM, LFMC)
 	uint8_t fontColor{0};		// Font color (use for LFMC)
 
@@ -548,7 +554,7 @@ private:
 	/** Start a tagged LINE + IMP as a one-row HMMV, if it qualifies. */
 	void startFillSpan();
 };
-SERIALIZE_CLASS_VERSION(VDPCmdEngine, 6);
+SERIALIZE_CLASS_VERSION(VDPCmdEngine, 7);
 
 } // namespace openmsx
 
