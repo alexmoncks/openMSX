@@ -3379,6 +3379,7 @@ void VDPCmdEngine::setCmdReg(uint8_t index, uint8_t value, EmuTime time)
 			SY &= vdp.isEVR() ? 0x07FF : 0x03FF;
 			NY &= vdp.isEVR() ? 0x07FF : 0x03FF;
 		}
+		startFillSpan();
 		if (useHS()) {
 			executeCommandHs(time);
 		} else {
@@ -5161,8 +5162,36 @@ void VDPCmdEngine::reportVdpCommand() const
 		<<  ',' << ((ARG & DIY) ? -int(NY) : int(NY)) << "]\n";
 }
 
+void VDPCmdEngine::startFillSpan()
+{
+	// geo3d's untextured filled-face spans, as HRA!'s vdp_command.v (v0.93
+	// and later) runs them: a LINE + IMP written with the fill-span tag, in
+	// SCREEN 8 (not YJK), becomes a one-row HMMV at command start. geo3d's
+	// spans are horizontal (NY = 0, MAJ = 0) and NX + 1 pixels wide; in
+	// SCREEN 8 a byte is a pixel, so the HMMV writes exactly the pixels the
+	// LINE would (CLR is a whole byte in both). Anything else stays a LINE.
+	fillSpan = false;
+	if (!fillSpanTag || CMD != 0x70 || scrMode != 3 || (ARG & FG4) ||
+	    (vdp.getDisplayMode().getByte() & DisplayMode::YJK) ||
+	    NY != 0 || (ARG & MAJ)) {
+		return;
+	}
+	fillSpan = true;
+	fillSpanDY = DY; fillSpanNX = NX; fillSpanNY = NY; fillSpanARG = ARG;
+	NX = NX + 1;
+	NY = 1;
+	ARG &= ~(DIY | MAJ);
+	CMD = 0xC0; // HMMV
+}
+
 void VDPCmdEngine::commandDone(EmuTime time)
 {
+	if (fillSpan) {
+		// the registers as the LINE leaves them: a horizontal LINE does
+		// not change DY, NX, NY or ARG (DX is never written back)
+		fillSpan = false;
+		DY = fillSpanDY; NX = fillSpanNX; NY = fillSpanNY; ARG = fillSpanARG;
+	}
 	// Note: TR is not reset yet; it is reset when S#2 is read next.
 	status &= ~CE;
 	executingProbe = false;
@@ -5178,6 +5207,7 @@ void VDPCmdEngine::commandDone(EmuTime time)
 // version 2: replaced member 'Clock<> clock' with 'EmuTime time'
 // version 3: added 'phase', 'tmpSrc', 'tmpDst'
 // version 5: added 'approx', 'approxDone', 'approxEnd'
+// version 6: added 'fillSpan' and the LINE registers it puts back
 // version 4: added 'lastXXX'. This is only used for debugging, so you could ask
 //            why this needs to be serialized. Maybe for savestate/replay-files
 //            it's not super useful, but it is important for reverse during a
@@ -5240,6 +5270,17 @@ void VDPCmdEngine::serialize(Archive& ar, unsigned version)
 	} else {
 		assert(Archive::IS_LOADER);
 		approx = approxDone = false;
+	}
+
+	if (ar.versionAtLeast(version, 6)) {
+		ar.serialize("fillSpan",    fillSpan,
+		             "fillSpanDY",  fillSpanDY,
+		             "fillSpanNX",  fillSpanNX,
+		             "fillSpanNY",  fillSpanNY,
+		             "fillSpanARG", fillSpanARG);
+	} else {
+		assert(Archive::IS_LOADER);
+		fillSpan = false;
 	}
 
 	if (ar.versionAtLeast(version, 4)) {

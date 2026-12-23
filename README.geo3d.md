@@ -94,6 +94,18 @@ its wave ROM) or `-ext OPL3Cartridge_Moonsound_compatible`.
   it can flip pages right away.
 - Savestates keep the whole geo3d state (checked: saved during the crawl,
   loaded back, the crawl and its music go on).
+- Filled-face spans in SCREEN 8: as in HRA!'s V9968 (v0.93 and later, with
+  `cmd_fill_span` from `geo3d_engine.v`), every untextured filled-face span is
+  tagged, and the command engine draws a tagged LINE + IMP in SCREEN 8 (not in
+  the YJK modes) as a one-row HMMV of NX + 1 bytes, then leaves DY, NX, NY and
+  ARG with their LINE values. The pixels are the same; only the time changes.
+  Edges, textured faces (LRMM), other screen modes and logical operations stay
+  LINE. Checked by replaying the random solid scenes of V9968_Cartridge (43
+  frames, 52164 spans) in SCREEN 8 with the tag and without it: the VRAM is
+  identical after every frame, with exact, high-speed and approximate command
+  timing; the spans took 7 to 8% less time (the per-command overhead dominates
+  short spans); SCREEN 5 is unchanged, times included; a savestate saved and
+  loaded mid-frame gives the same pictures.
 
 ## The V9968 fix
 
@@ -106,6 +118,11 @@ lets R#21 bit 0 = 0 also select the 256 KB VRAM mode, as `reg_vram256k_mode`
 does in the FPGA (`vdp_cpu_interface.v`). The R#20 bits that switch these
 features on `V9968_OLD` stay as they were. With it, renatus-xxxx's PROBE ROM
 reports `VDP ID=3 / V9968 IDENTIFIED` on the `C-BIOS_V9968_JP` machine.
+
+LRMM: outside the source window the command takes the colour from CLR. It is
+now masked to the pixel width first (`COL & COLOR_MASK`), as LINE already did
+and as HRA!'s `vdp_command.v` does; with CLR = 90h in SCREEN 5 a pixel at an odd
+X wrote the whole byte and changed its neighbour.
 
 ## Checks
 

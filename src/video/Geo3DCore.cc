@@ -368,7 +368,12 @@ void Geo3DCore::visitState(Geo3DCore& c, IO& io, U8 u8, I64 i64, int layout)
 	c.cmds.resize(size_t(n));
 	c.cmdPos = size_t(std::clamp<int64_t>(pos, 0, n));
 	for (auto& cmd : c.cmds) {
-		u8(io, cmd.size);
+		// bit 7 of the size byte (11 or 19) carries the fill-span tag, so
+		// the layout stays the same (older states load with the tag off)
+		uint8_t sz = uint8_t(cmd.size | (cmd.fillSpan ? 0x80 : 0));
+		u8(io, sz);
+		cmd.size = uint8_t(sz & 0x7F);
+		cmd.fillSpan = (sz & 0x80) != 0;
 		for (auto& x : cmd.bytes) u8(io, x);
 	}
 }
@@ -654,6 +659,7 @@ void Geo3DCore::renderFaces(bool texOn)
 				           uint8_t(dy & 0xFF), uint8_t(dy >> 8),
 				           uint8_t(nx & 0xFF), uint8_t((nx >> 8) & 7), 0, 0,
 				           vf.col, 0, uint8_t(0x70 | lop)};
+				c.fillSpan = true;
 				cmds.push_back(c);
 				continue;
 			}

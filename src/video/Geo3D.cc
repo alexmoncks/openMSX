@@ -77,9 +77,13 @@ void Geo3D::pump(EmuTime time)
 			return;
 		}
 		const auto& c = core.nextCommand();
+		// the fill-span tag goes with the command's register writes, as
+		// geo3d_bus drives the VDP's register_fill_span with each write
+		engine.setFillSpanTag(c.fillSpan);
 		for (unsigned k = 0; k < c.size; ++k) {
 			vdp->changeRegister(uint8_t(c.regNum(k)), c.bytes[k], time);
 		}
+		engine.setFillSpanTag(false);
 	}
 }
 

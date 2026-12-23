@@ -145,6 +145,15 @@ public:
 	  */
 	void setCmdReg(uint8_t index, uint8_t value, EmuTime time);
 
+	/** geo3d tags the register writes of an untextured filled-face span
+	  * (a horizontal LINE) with this, like the register_fill_span input of
+	  * HRA!'s vdp_command.v. When R#46 is written with LINE + IMP while the
+	  * tag is set, in SCREEN 8 outside the YJK modes, the span is drawn as a
+	  * one-row HMMV (the V9968's faster write path). The pixels are the
+	  * same; the registers are left with their LINE values.
+	  */
+	void setFillSpanTag(bool tag) { fillSpanTag = tag; }
+
 	/** Read the content of a command register. This method is meant to
 	  * be used by the debugger, there is no strict guarantee that the
 	  * returned value is the correct value at _exactly_ this moment in
@@ -529,8 +538,17 @@ private:
 	bool approx{false};     // the running command uses approximate timing
 	bool approxDone{false}; // ... and has been drawn
 	EmuTime approxEnd{EmuTime::zero()}; // ... and CE drops at this time
+
+	/** geo3d filled-span tag (see setFillSpanTag) and, while a tagged LINE
+	  * runs as HMMV, the LINE registers to put back when it is done.
+	  */
+	bool fillSpanTag{false};
+	bool fillSpan{false};
+	unsigned fillSpanDY{0}, fillSpanNX{0}, fillSpanNY{0}, fillSpanARG{0};
+	/** Start a tagged LINE + IMP as a one-row HMMV, if it qualifies. */
+	void startFillSpan();
 };
-SERIALIZE_CLASS_VERSION(VDPCmdEngine, 5);
+SERIALIZE_CLASS_VERSION(VDPCmdEngine, 6);
 
 } // namespace openmsx
 

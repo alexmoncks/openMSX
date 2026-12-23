@@ -47,6 +47,9 @@ public:
 		//       [14..17] = R#47..R#50 (VX, VY), [18] = R#46 (CMD, last).
 		std::array<uint8_t, 19> bytes = {};
 		uint8_t size = 0;
+		// An untextured filled-face span (geo3d_engine.v's hfill): the
+		// VDP may draw it with its HMMV write path (see Geo3D::pump).
+		bool fillSpan = false;
 
 		[[nodiscard]] bool isLrmm() const { return size == 19; }
 		// VDP register number for byte k, in the order the RTL writes them.
