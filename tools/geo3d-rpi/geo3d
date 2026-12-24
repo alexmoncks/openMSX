@@ -6,7 +6,7 @@
 # text console, without X (SDL2 on KMS/DRM).
 #
 #   geo3d menu                         pick a ROM from a menu (Alt+F4 in openMSX comes back to it)
-#   geo3d demo | sphere | shooter      the bundled ROMs
+#   geo3d demo | sphere | shooter | orbita   the bundled ROMs
 #   geo3d rom <file> [openmsx args]    one ROM file
 #   geo3d list                         the ROMs the menu would show, with their arguments
 #   geo3d bench                        speed measurement (about 10 minutes)
@@ -271,6 +271,7 @@ menu)    menu ;;
 demo)    launch_rom "$ROMS/GEO3D_98.ROM" ;;
 sphere)  launch_rom "$ROMS/SPHERE7_98.ROM" ;;
 shooter) launch_rom "$ROMS/GEO3D_SHOOTER_98.ROM" ;;
+orbita)  launch_rom "$ROMS/ORBITA_98.ROM" ;;
 rom)     shift; launch_rom "$@" ;;
 msx)     shift; run "$@" ;;
 list)

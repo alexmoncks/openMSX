@@ -5,7 +5,8 @@
 # make-bundle.sh <outdir> : assemble the Raspberry Pi bundle from the aarch64
 # build of this tree (derived/aarch64-linux-opt, see README.md).
 #
-#   GEO3D_ROMS     directory with GEO3D_98.ROM, SPHERE7_98.ROM, game/GEO3D_SHOOTER_98.ROM
+#   GEO3D_ROMS     directory with GEO3D_98.ROM, SPHERE7_98.ROM, ORBITA_98.ROM,
+#                  game/GEO3D_SHOOTER_98.ROM
 #   EXTRA_MACHINES directory with more machine XMLs (C-BIOS_V9968_JP.xml lives
 #                  in ~/.openMSX/share/machines, not in this tree)
 #   CHROOT         the Debian trixie cross chroot, used to name the runtime packages
@@ -43,7 +44,7 @@ cp "$REPO"/Contrib/cbios/*.xml "$REPO"/Contrib/cbios/*.rom "$D/share/machines/"
 for m in C-BIOS_V9968_JP.xml; do
 	[ -f "$EXTRA_MACHINES/$m" ] && cp "$EXTRA_MACHINES/$m" "$D/share/machines/"
 done
-for r in GEO3D_98.ROM SPHERE7_98.ROM game/GEO3D_SHOOTER_98.ROM; do
+for r in GEO3D_98.ROM SPHERE7_98.ROM ORBITA_98.ROM game/GEO3D_SHOOTER_98.ROM; do
 	[ -f "$GEO3D_ROMS/$r" ] && cp "$GEO3D_ROMS/$r" "$D/roms/"
 done
 cp "$TOOLS/../geo3d-perf/bench.tcl" "$D/tools/"
