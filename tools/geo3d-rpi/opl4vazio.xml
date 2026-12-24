@@ -1,0 +1,25 @@
+<?xml version="1.0" ?>
+<!DOCTYPE msxconfig SYSTEM 'msxconfig2.dtd'>
+<msxconfig>
+  <info>
+    <name>OPL4 sem timbres</name>
+    <manufacturer>Sunrise</manufacturer>
+    <code/>
+    <release_year>1995</release_year>
+    <description>OPL4 with a blank tone ROM: only samples in RAM sound.</description>
+    <type>sound expansion</type>
+  </info>
+  <devices>
+    <MoonSound id="Sunrise MoonSound">
+      <io base="0x7e" num="2"/>
+      <io base="0xc4" num="4"/>
+      <rom>
+        <filename>vazia.bin</filename>
+      </rom>
+      <sound>
+        <volume>17000</volume>
+      </sound>
+      <sampleram>640</sampleram>
+    </MoonSound>
+  </devices>
+</msxconfig>

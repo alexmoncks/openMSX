@@ -14,9 +14,11 @@
 #   CACHE      where the download is kept (default: next to <out.img>)
 #   PI_USER    the user (default msx), PI_PASS its password on the console (default msx)
 #   KEYBOARD   layout of the console (default br)
+#   OPL4       names of ROMs (as in bootfs/roms) that get an OPL4 with a blank tone ROM:
+#              enough for programs that only play samples from its RAM
 set -e
 HERE=$(dirname "$(readlink -f "$0")")
-[ $# -ge 2 ] || { sed -n '5,20p' "$0"; exit 1; }
+[ $# -ge 2 ] || { sed -n '5,23p' "$0"; exit 1; }
 BUNDLE=$1; OUT=$2; shift 2
 RELEASE=2026-12-24
 NAME=$RELEASE-raspios-trixie-arm64-lite.img.xz
@@ -61,6 +63,15 @@ power_state:
 EOF
 mcopy -o -i "$P" "$W/user-data" ::user-data
 mcopy -s -o -i "$P" "$BUNDLE" ::geo3d-rpi
-if [ $# -gt 0 ]; then mmd -i "$P" ::roms; mcopy -o -i "$P" "$@" ::roms/; fi
+if [ $# -gt 0 ] || [ -n "$OPL4" ]; then mmd -i "$P" ::roms; fi
+if [ $# -gt 0 ]; then mcopy -o -i "$P" "$@" ::roms/; fi
+if [ -n "$OPL4" ]; then
+	mkdir "$W/opl4"; cp "$HERE/opl4vazio.xml" "$W/opl4/"; head -c 2097152 /dev/zero > "$W/opl4/vazia.bin"
+	mcopy -s -o -i "$P" "$W/opl4" ::roms/
+	for rom in $OPL4; do		# (extensions are looked up from /opt/openmsx-geo3d/share/extensions)
+		printf '%s\r\n' "-romtype ASCII16 -ext ../../../../boot/firmware/roms/opl4/opl4vazio" > "$W/$rom.args"
+		mcopy -o -i "$P" "$W/$rom.args" ::roms/
+	done
+fi
 echo "== on the boot partition:"; mdir -i "$P" ::geo3d-rpi ::roms 2> /dev/null | grep -v "^ *$" | grep -v -i "volume" | head -30
 mv "$OUT.tmp" "$OUT"; ls -l "$OUT"

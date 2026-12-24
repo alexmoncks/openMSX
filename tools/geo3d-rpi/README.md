@@ -36,6 +36,9 @@ Needs no root. Write the image with any tool (Raspberry Pi Imager: "Use custom",
 `msx` (password `msx`, console only, SSH is off), runs `install.sh` without a network,
 turns the menu on and restarts. See the top of the script for the options.
 
+`OPL4="my.rom"` gives that ROM an OPL4 with a blank tone ROM (`opl4vazio.xml`): programs that
+only play samples from the chip's RAM need no `yrw801.rom`.
+
 ## On the Pi
 
 1. Write Raspberry Pi OS Lite (64 bit) to the card with Raspberry Pi Imager
