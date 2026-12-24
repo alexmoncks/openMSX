@@ -11,6 +11,7 @@ starts openMSX on the text console, without X (SDL2 on KMS/DRM).
 | `make-bundle.sh <outdir>` | Pack `<outdir>/geo3d-rpi/`: the folder for the SD card. |
 | `install.sh` | Runs on the Pi: apt packages, `/opt/openmsx-geo3d`, the `geo3d` command. |
 | `geo3d` | Runs on the Pi: demos, any ROM, the speed measurement. |
+| `make-image.sh <bundle> <out.img> [rom ...]` | A whole SD card image: Raspberry Pi OS Lite plus the bundle, installed by itself on the first start. |
 
 ## Build
 
@@ -23,6 +24,17 @@ sudo HOME=/root tools/geo3d-rpi/make-bundle.sh /mnt/c/somewhere
 machine from `~/.openMSX/share/machines`; `packages.txt` lists the Debian
 packages that own the libraries the binary needs, plus Mesa and GBM/EGL.
 No system ROMs are bundled, only C-BIOS.
+
+## A card that needs nothing typed
+
+```sh
+tools/geo3d-rpi/make-image.sh /somewhere/geo3d-rpi geo3d-sd.img my.rom
+```
+
+Needs no root. Write the image with any tool (Raspberry Pi Imager: "Use custom", and
+"No" to its settings). The first start takes some minutes: cloud-init makes the user
+`msx` (password `msx`, console only, SSH is off), runs `install.sh` without a network,
+turns the menu on and restarts. See the top of the script for the options.
 
 ## On the Pi
 

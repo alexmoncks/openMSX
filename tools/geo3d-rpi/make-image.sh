@@ -1,0 +1,66 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Alex Moncks
+#
+# make-image.sh <bundle dir> <out.img> [rom ...]
+#
+# A Raspberry Pi SD card image that needs nothing typed: the official Raspberry Pi
+# OS Lite (64 bit), with the bundle (see make-bundle.sh, OFFLINE=1) on its boot
+# partition. On the first start cloud-init makes the user, runs install.sh (no
+# network needed), turns the menu on and restarts. Needs no root: curl, xz, python3
+# and mtools. ROMs given here go to the menu's folder (bootfs/roms).
+#
+#   BASE       the official .img.xz, if it is already here (else it is downloaded)
+#   CACHE      where the download is kept (default: next to <out.img>)
+#   PI_USER    the user (default msx), PI_PASS its password on the console (default msx)
+#   KEYBOARD   layout of the console (default br)
+set -e
+HERE=$(dirname "$(readlink -f "$0")")
+[ $# -ge 2 ] || { sed -n '5,20p' "$0"; exit 1; }
+BUNDLE=$1; OUT=$2; shift 2
+RELEASE=2026-12-24
+NAME=$RELEASE-raspios-trixie-arm64-lite.img.xz
+SHA=32c714792587ada27dc9fb56fce9fe6f5232705d2321635ee6866078427e8e34
+PI_USER=${PI_USER:-msx}; PI_PASS=${PI_PASS:-msx}; KEYBOARD=${KEYBOARD:-br}
+for t in curl xz python3 mcopy mmd; do command -v $t > /dev/null || { echo "missing: $t (mcopy and mmd: package mtools)"; exit 1; }; done
+ls "$BUNDLE"/debs/*.deb > /dev/null && [ -f "$BUNDLE/openmsx-geo3d-rpi.tar.gz" ] || { echo "$BUNDLE is not an offline bundle"; exit 1; }
+
+CACHE=${CACHE:-$(dirname "$OUT")}; BASE=${BASE:-$CACHE/$NAME}
+[ -f "$BASE" ] || { curl -fL -o "$BASE.part" "https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-$RELEASE/$NAME"; mv "$BASE.part" "$BASE"; }
+echo "$SHA  $BASE" | sha256sum -c -
+xz -dcT0 "$BASE" > "$OUT.tmp"
+
+# the first partition, FAT
+OFF=$(python3 -c 'import struct,sys; e=open(sys.argv[1],"rb").read(512)[446:462]; assert e[4] in (11,12); print(struct.unpack("<I",e[8:12])[0]*512)' "$OUT.tmp")
+P="$OUT.tmp@@$OFF"
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+hash=$(openssl passwd -6 "$PI_PASS" 2> /dev/null) || { echo "missing: openssl"; exit 1; }
+cat > "$W/user-data" <<EOF
+#cloud-config
+# geo3d: everything the first start does. SSH stays off (as in Raspberry Pi OS).
+hostname: msx
+keyboard:
+  model: pc105
+  layout: $KEYBOARD
+users:
+- name: $PI_USER
+  gecos: MSX
+  groups: users,adm,dialout,audio,video,render,input,plugdev,netdev,sudo
+  shell: /bin/bash
+  lock_passwd: false
+  passwd: $hash
+  sudo: ALL=(ALL) NOPASSWD:ALL
+runcmd:
+- [ sh, -c, "echo; echo '*** geo3d: primeira partida, instalando (alguns minutos) / first start, installing ***' | tee /dev/tty1" ]
+- [ env, SUDO_USER=$PI_USER, bash, /boot/firmware/geo3d-rpi/install.sh ]
+- [ su, -, $PI_USER, -c, "geo3d autostart on" ]
+- [ sh, -c, "date > /boot/firmware/geo3d-rpi/first-start-done.txt; sync" ]
+power_state:
+  mode: reboot
+  condition: test -x /usr/local/bin/geo3d
+EOF
+mcopy -o -i "$P" "$W/user-data" ::user-data
+mcopy -s -o -i "$P" "$BUNDLE" ::geo3d-rpi
+if [ $# -gt 0 ]; then mmd -i "$P" ::roms; mcopy -o -i "$P" "$@" ::roms/; fi
+echo "== on the boot partition:"; mdir -i "$P" ::geo3d-rpi ::roms 2> /dev/null | grep -v "^ *$" | grep -v -i "volume" | head -30
+mv "$OUT.tmp" "$OUT"; ls -l "$OUT"
