@@ -39,7 +39,7 @@ No system ROMs are bundled, only C-BIOS.
    menu. `geo3d autostart on` opens it when the Pi is switched on (console
    autologin plus a hook in `~/.profile`).
 5. `geo3d bench` measures the speed; `geo3d demo`, `geo3d sphere`,
-   `geo3d shooter` and `geo3d orbita` start one ROM directly.
+   `geo3d shooter`, `geo3d orbita` and `geo3d esfera` start one ROM directly.
 
 The mapper type of a ROM in `roms` comes from a `NAME.rom.args` file with
 openMSX arguments, else the `ROM_AS16` signature at offset 16, else the name
