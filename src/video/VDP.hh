@@ -163,7 +163,9 @@ public:
 	}
 
 	[[nodiscard]] bool isFIL() const {
-		return hasFIL() & ((controlRegs[21] & 0x40) != 0);
+		// V9968 (new register layout): R#20 bit 5
+		return hasV58() ? ((controlRegs[20] & 0x20) != 0)
+		                : (hasFIL() & ((controlRegs[21] & 0x40) != 0));
 	}
 
 	[[nodiscard]] bool isSPS() const {

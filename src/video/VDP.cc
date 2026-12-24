@@ -215,7 +215,11 @@ VDP::VDP(const DeviceConfig& config)
 		controlValueMasks[20] |= 0x80;
 	}
 	if (hasFIL()) {
-		controlValueMasks[21] |= 0x40;
+		if (hasV58()) {
+			controlValueMasks[20] |= 0x20;
+		} else {
+			controlValueMasks[21] |= 0x40;
+		}
 	}
 	if (hasISR()) {
 		controlValueMasks[21] |= 0x80;

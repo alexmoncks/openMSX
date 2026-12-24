@@ -616,7 +616,9 @@ void SDLRasterizer::drawDisplay(
 			//   needed when vdp.isFastBlinkEnabled() is true.
 			//   Idea: can be cheaply calculated incrementally.
 			bool filMode = vdp.isFIL();
-			unsigned pageMaskOdd = (vdp.isPlanar() ? 0x000 : 0x200) |
+			// 256kB per bank (V9968 mode): R#2 reaches A17
+			unsigned pageMaskOdd = (vdp.isPlanar() ? (vdp.isEVR() ? 0x200 : 0x000)
+			                                       : (vdp.isEVR() ? 0x600 : 0x200)) |
 				(filMode ? (vdp.getEvenOdd() ? 0x100 : 0x000) : vdp.getEvenOddMask(y));
 			unsigned pageMaskEven = vdp.isMultiPageScrolling()
 				? (pageMaskOdd & ~0x100)
