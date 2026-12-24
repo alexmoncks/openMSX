@@ -71,3 +71,11 @@ machine and runs SPHERE7 headless with both command timings. Nothing was
 run on a real Pi yet, so the video path (SDL2 KMS/DRM, OpenGL 2.1 on the
 VC4 Mesa driver, GLEW without GLX), the sound device and the speed are
 untested.
+
+## The card image, 2026-12-24
+
+Both starts were run on QEMU's Raspberry Pi 3 (with the watchdog and power
+drivers off, which QEMU takes for a reset): the root partition grows, cloud-init
+makes the user, `install.sh` installs 108 packages without a network and openMSX
+answers `-v`; the second start goes by itself to the menu. QEMU has no VideoCore, so the picture, the sound and the speed are
+still to be seen on a real Pi.

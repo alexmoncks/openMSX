@@ -21,7 +21,8 @@ apt-get update -q > /dev/null
 apt-get install -y -q --no-install-recommends g++ make python3 git ca-certificates curl xz-utils mtools openssl \
 	libasound2-dev libfreetype-dev libglew-dev libogg-dev libpng-dev libtheora-dev libvorbis-dev libsdl2-dev libsdl2-ttf-dev tcl-dev zlib1g-dev > /dev/null
 git config --global --add safe.directory "$PWD"
-make -j"$JOBS" OPENMSX_FLAVOUR=opt
+# a probe left by another system (no -dev packages) fails once and is set aside by make
+make -j"$JOBS" OPENMSX_FLAVOUR=opt || make -j"$JOBS" OPENMSX_FLAVOUR=opt
 BIN=$(ls derived/*-linux-opt/bin/openmsx | grep "$(uname -m)" | head -1)
 mkdir -p "$D/bin" "$D/lib"
 cp "$BIN" "$D/bin/openmsx"; strip "$D/bin/openmsx"
