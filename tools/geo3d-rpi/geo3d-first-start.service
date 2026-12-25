@@ -1,0 +1,21 @@
+[Unit]
+Description=geo3d: installs on the first start
+ConditionPathExists=!/var/lib/geo3d-first-start
+ConditionPathExists=/boot/firmware/geo3d-rpi/first-start.sh
+# the user comes from cloud-init's network stage
+After=cloud-init-network.service systemd-user-sessions.service local-fs.target
+Before=getty@tty1.service getty.target
+RequiresMountsFor=/boot/firmware
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /boot/firmware/geo3d-rpi/first-start.sh
+StandardInput=null
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+Environment=TERM=linux
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

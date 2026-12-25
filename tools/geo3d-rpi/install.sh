@@ -10,7 +10,8 @@
 # It installs the runtime libraries, unpacks the bundle that sits next to this
 # script into /opt/openmsx-geo3d and adds the "geo3d" command. With a network
 # connection the libraries come from apt. Without one they come from the
-# debs/ folder next to this script, if it is there (see make-bundle.sh).
+# debs/ folder next to this script, if it is there (see make-bundle.sh);
+# GEO3D_OFFLINE=1 does not even try the network.
 set -e
 HERE=$(dirname "$(readlink -f "$0")")
 BUNDLE=$HERE/openmsx-geo3d-rpi.tar.gz
@@ -28,7 +29,7 @@ echo "board: $(tr -d '\0' < /proc/device-tree/model 2>/dev/null)"
 echo "== runtime libraries"
 export DEBIAN_FRONTEND=noninteractive
 online=no
-if getent hosts deb.debian.org > /dev/null 2>&1; then
+if [ -z "$GEO3D_OFFLINE" ] && getent hosts deb.debian.org > /dev/null 2>&1; then
 	# shellcheck disable=SC2046
 	if apt-get update -q && apt-get install -y -q --no-install-recommends $(cat "$HERE/packages.txt"); then
 		online=yes

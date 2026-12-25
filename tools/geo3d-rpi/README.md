@@ -32,9 +32,12 @@ tools/geo3d-rpi/make-image.sh /somewhere/geo3d-rpi geo3d-sd.img my.rom
 ```
 
 Needs no root. Write the image with any tool (Raspberry Pi Imager: "Use custom", and
-"No" to its settings). The first start takes some minutes: cloud-init makes the user
-`msx` (password `msx`, console only, SSH is off), runs `install.sh` without a network,
-turns the menu on and restarts. See the top of the script for the options.
+"No" to its settings). The first start takes some minutes and says so on the screen:
+cloud-init makes the user `msx` (password `msx`, console only, SSH is off) and
+`geo3d-first-start.service` runs `first-start.sh`, that is `install.sh` without a network,
+before there is a login prompt. Then the console logs in by itself and the menu opens.
+Switched off half way, it starts over at the next start. See the top of `make-image.sh`
+for the options.
 
 `OPL4="my.rom"` gives that ROM an OPL4 with a blank tone ROM (`opl4vazio.xml`): programs that
 only play samples from the chip's RAM need no `yrw801.rom`.

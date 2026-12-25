@@ -6,9 +6,11 @@
 #
 # A Raspberry Pi SD card image that needs nothing typed: the official Raspberry Pi
 # OS Lite (64 bit), with the bundle (see make-bundle.sh, OFFLINE=1) on its boot
-# partition. On the first start cloud-init makes the user, runs install.sh (no
-# network needed), turns the menu on and restarts. Needs no root: curl, xz, python3
-# and mtools. ROMs given here go to the menu's folder (bootfs/roms).
+# partition. On the first start cloud-init makes the user and geo3d-first-start.service
+# (put in the root partition here) runs install.sh, with no network, before there is a
+# login prompt; then the console logs in by itself and the menu opens. An interrupted
+# first start is done again. Needs no root: curl, xz, python3, mtools and debugfs
+# (e2fsprogs). ROMs given here go to the menu's folder (bootfs/roms).
 #
 #   BASE       the official .img.xz, if it is already here (else it is downloaded)
 #   CACHE      where the download is kept (default: next to <out.img>)
@@ -18,13 +20,14 @@
 #              enough for programs that only play samples from its RAM
 set -e
 HERE=$(dirname "$(readlink -f "$0")")
-[ $# -ge 2 ] || { sed -n '5,23p' "$0"; exit 1; }
+[ $# -ge 2 ] || { sed -n '5,25p' "$0"; exit 1; }
 BUNDLE=$1; OUT=$2; shift 2
 RELEASE=2026-12-24
 NAME=$RELEASE-raspios-trixie-arm64-lite.img.xz
 SHA=32c714792587ada27dc9fb56fce9fe6f5232705d2321635ee6866078427e8e34
 PI_USER=${PI_USER:-msx}; PI_PASS=${PI_PASS:-msx}; KEYBOARD=${KEYBOARD:-br}
-for t in curl xz python3 mcopy mmd; do command -v $t > /dev/null || { echo "missing: $t (mcopy and mmd: package mtools)"; exit 1; }; done
+PATH=$PATH:/usr/sbin:/sbin
+for t in curl xz python3 mcopy mmd debugfs; do command -v $t > /dev/null || { echo "missing: $t (mcopy and mmd: package mtools; debugfs: e2fsprogs)"; exit 1; }; done
 ls "$BUNDLE"/debs/*.deb > /dev/null && [ -f "$BUNDLE/openmsx-geo3d-rpi.tar.gz" ] || { echo "$BUNDLE is not an offline bundle"; exit 1; }
 
 CACHE=${CACHE:-$(dirname "$OUT")}; BASE=${BASE:-$CACHE/$NAME}
@@ -52,17 +55,19 @@ users:
   lock_passwd: false
   passwd: $hash
   sudo: ALL=(ALL) NOPASSWD:ALL
-runcmd:
-- [ sh, -c, "echo; echo '*** geo3d: primeira partida, instalando (alguns minutos) / first start, installing ***' | tee /dev/tty1" ]
-- [ env, SUDO_USER=$PI_USER, bash, /boot/firmware/geo3d-rpi/install.sh ]
-- [ su, -, $PI_USER, -c, "geo3d autostart on" ]
-- [ sh, -c, "date > /boot/firmware/geo3d-rpi/first-start-done.txt; sync" ]
-power_state:
-  mode: reboot
-  condition: test -x /usr/local/bin/geo3d
 EOF
 mcopy -o -i "$P" "$W/user-data" ::user-data
 mcopy -s -o -i "$P" "$BUNDLE" ::geo3d-rpi
+mcopy -o -i "$P" "$HERE/install.sh" "$HERE/first-start.sh" ::geo3d-rpi/
+
+# the service, in the second partition (ext4)
+OFF2=$(python3 -c 'import struct,sys; e=open(sys.argv[1],"rb").read(512)[462:478]; assert e[4]==0x83; print(struct.unpack("<I",e[8:12])[0]*512)' "$OUT.tmp")
+S=geo3d-first-start.service; E=/etc/systemd/system
+printf '%s\n' "cd $E" "write $HERE/$S $S" "sif $S mode 0100644" "sif $S uid 0" "sif $S gid 0" \
+	"cd $E/multi-user.target.wants" "symlink $S $E/$S" | debugfs -w -f - "$OUT.tmp?offset=$OFF2" > "$W/debugfs.log" 2>&1
+debugfs -R "cat $E/$S" "$OUT.tmp?offset=$OFF2" 2> /dev/null | cmp - "$HERE/$S" &&
+	debugfs -R "stat $E/multi-user.target.wants/$S" "$OUT.tmp?offset=$OFF2" 2> /dev/null | grep -q "link dest: \"$E/$S\"" ||
+	{ cat "$W/debugfs.log"; exit 1; }
 if [ $# -gt 0 ] || [ -n "$OPL4" ]; then mmd -i "$P" ::roms; fi
 if [ $# -gt 0 ]; then mcopy -o -i "$P" "$@" ::roms/; fi
 if [ -n "$OPL4" ]; then
