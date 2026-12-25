@@ -17,7 +17,7 @@
 # ROMs: any *.rom in the "roms" folder of the SD card's boot partition (the
 # drive a PC shows as "bootfs", /boot/firmware/roms here) appears in the menu.
 # The mapper type of a ROM comes from, in this order: a file NAME.rom.args
-# with openMSX arguments (e.g. "-romtype Konami"); the "ROM_AS16" signature
+# with openMSX arguments (e.g. "-romtype Konami"); the "ROM_AS16" or "ASCII16X" signature
 # at offset 16; the name of the sub-folder it is in (roms/ASCII8/GAME.rom);
 # otherwise openMSX guesses. System ROMs go in "systemroms", next to "roms".
 #
@@ -149,9 +149,10 @@ run() {
 rom_args() { # file -> the openMSX arguments that describe its mapper
 	local f=$1 dir
 	if [ -f "$f.args" ]; then tr -d '\r\n' < "$f.args"; return; fi
-	if [ "$(dd if="$f" bs=1 skip=16 count=8 2>/dev/null | tr -d '\0')" = ROM_AS16 ]; then
-		echo "-romtype ASCII16"; return
-	fi
+	case "$(dd if="$f" bs=1 skip=16 count=8 2>/dev/null | tr -d '\0')" in
+	ROM_AS16) echo "-romtype ASCII16"; return ;;
+	ASCII16X) echo "-romtype ASCII16-X"; return ;;
+	esac
 	case "$f" in "$ROMS"/*) echo "-romtype ASCII16"; return ;; esac
 	dir=$(dirname "$f")
 	[ "$dir" != "$ROMDIR" ] && echo "-romtype $(basename "$dir")"

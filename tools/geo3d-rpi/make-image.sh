@@ -69,7 +69,9 @@ if [ -n "$OPL4" ]; then
 	mkdir "$W/opl4"; cp "$HERE/opl4vazio.xml" "$W/opl4/"; head -c 2097152 /dev/zero > "$W/opl4/vazia.bin"
 	mcopy -s -o -i "$P" "$W/opl4" ::roms/
 	for rom in $OPL4; do		# (extensions are looked up from /opt/openmsx-geo3d/share/extensions)
-		printf '%s\r\n' "-romtype ASCII16 -ext ../../../../boot/firmware/roms/opl4/opl4vazio" > "$W/$rom.args"
+		type=ASCII16			# or ASCII16-X (up to 64 MB), by the ROM's own signature
+		[ "$(mcopy -i "$P" "::roms/$rom" - | dd bs=1 skip=16 count=8 2> /dev/null)" = ASCII16X ] && type=ASCII16-X
+		printf '%s\r\n' "-romtype $type -ext ../../../../boot/firmware/roms/opl4/opl4vazio" > "$W/$rom.args"
 		mcopy -o -i "$P" "$W/$rom.args" ::roms/
 	done
 fi

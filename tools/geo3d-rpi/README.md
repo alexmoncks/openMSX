@@ -57,7 +57,7 @@ only play samples from the chip's RAM need no `yrw801.rom`.
    `geo3d shooter`, `geo3d orbita` and `geo3d esfera` start one ROM directly.
 
 The mapper type of a ROM in `roms` comes from a `NAME.rom.args` file with
-openMSX arguments, else the `ROM_AS16` signature at offset 16, else the name
+openMSX arguments, else the `ROM_AS16` or `ASCII16X` signature at offset 16, else the name
 of its sub-folder (`roms/ASCII8/GAME.rom`), else openMSX guesses. The menu
 also picks the machine and the command timing; system ROMs for other
 machines go in `bootfs/systemroms`. `roms/geo3d.conf` holds `MENU_LANG`.
