@@ -619,6 +619,120 @@ namespace AmdFlashChip
 		},
 		.misc{.statusCommand = true, .continuityCommand = true, .readyPin = true},
 	}};
+
+	// Infineon / Cypress / Spansion S29GL128S, 16 MB in uniform sectors
+	static constexpr ValidatedChip S29GL128S = {{
+		.autoSelect{.manufacturer = AMD, .device{0x21, 0x01}, .extraCode = 0xFF0A, .readMask = 0x0F},
+		.geometry{
+			DeviceInterface::x8x16, {
+				{.count = 128, .size = 0x20000},
+			}, 2
+		},
+		.erase{.suspend = true, .duration = EmuDuration::msec(300), .suspendDuration = EmuDuration::usec(30)},
+		.program{
+			.shortAbortReset = false, .bitRaiseError = false, .suspend = true, .enhancedSuspend = true, .bufferPageSize = 256,
+			.duration = EmuDuration::usec(150), .additionalDuration = EmuDuration::usec(1.0), .suspendDuration = EmuDuration::usec(23.5)
+		},
+		.cfi{
+			.command = true, .withAutoSelect = true, .exitCommand = true, .commandMask = 0xFF, .readMask = 0x7F,
+			.systemInterface{
+				.supply = {.minVcc = 0x27, .maxVcc = 0x36, .minVpp = 0x00, .maxVpp = 0x00},
+				.typTimeout     = {.singleProgram = 256, .multiProgram = 256, .sectorErase = 512, .chipErase = 131072},
+				.maxTimeoutMult = {.singleProgram =   8, .multiProgram =   8, .sectorErase =   2, .chipErase =     1}},
+			.primaryAlgorithm{
+				.version = {.major = 1, .minor = 3},
+				.addressSensitiveUnlock = 0,
+				.siliconRevision = 8,
+				.eraseSuspend = 2,
+				.sectorProtect = 1,
+				.sectorTemporaryUnprotect = 0,
+				.sectorProtectScheme = 8,
+				.simultaneousOperation = 0,
+				.burstMode = 0,
+				.pageMode = 2,
+				.supply = {.minAcc = 0xB5, .maxAcc = 0xC5},
+				.bootBlockFlag = 0x04,
+				.programSuspend = 1,
+			},
+		},
+		.misc{.statusCommand = true, .continuityCommand = true, .readyPin = true},
+	}};
+
+	// Infineon / Cypress / Spansion S29GL256S, 32 MB in uniform sectors
+	static constexpr ValidatedChip S29GL256S = {{
+		.autoSelect{.manufacturer = AMD, .device{0x22, 0x01}, .extraCode = 0xFF0A, .readMask = 0x0F},
+		.geometry{
+			DeviceInterface::x8x16, {
+				{.count = 256, .size = 0x20000},
+			}, 2
+		},
+		.erase{.suspend = true, .duration = EmuDuration::msec(300), .suspendDuration = EmuDuration::usec(30)},
+		.program{
+			.shortAbortReset = false, .bitRaiseError = false, .suspend = true, .enhancedSuspend = true, .bufferPageSize = 256,
+			.duration = EmuDuration::usec(150), .additionalDuration = EmuDuration::usec(1.0), .suspendDuration = EmuDuration::usec(23.5)
+		},
+		.cfi{
+			.command = true, .withAutoSelect = true, .exitCommand = true, .commandMask = 0xFF, .readMask = 0x7F,
+			.systemInterface{
+				.supply = {.minVcc = 0x27, .maxVcc = 0x36, .minVpp = 0x00, .maxVpp = 0x00},
+				.typTimeout     = {.singleProgram = 256, .multiProgram = 256, .sectorErase = 512, .chipErase = 262144},
+				.maxTimeoutMult = {.singleProgram =   8, .multiProgram =   8, .sectorErase =   2, .chipErase =     1}},
+			.primaryAlgorithm{
+				.version = {.major = 1, .minor = 3},
+				.addressSensitiveUnlock = 0,
+				.siliconRevision = 8,
+				.eraseSuspend = 2,
+				.sectorProtect = 1,
+				.sectorTemporaryUnprotect = 0,
+				.sectorProtectScheme = 8,
+				.simultaneousOperation = 0,
+				.burstMode = 0,
+				.pageMode = 2,
+				.supply = {.minAcc = 0xB5, .maxAcc = 0xC5},
+				.bootBlockFlag = 0x04,
+				.programSuspend = 1,
+			},
+		},
+		.misc{.statusCommand = true, .continuityCommand = true, .readyPin = true},
+	}};
+
+	// Infineon / Cypress / Spansion S29GL512S, 64 MB in uniform sectors
+	static constexpr ValidatedChip S29GL512S = {{
+		.autoSelect{.manufacturer = AMD, .device{0x23, 0x01}, .extraCode = 0xFF0A, .readMask = 0x0F},
+		.geometry{
+			DeviceInterface::x8x16, {
+				{.count = 512, .size = 0x20000},
+			}, 2
+		},
+		.erase{.suspend = true, .duration = EmuDuration::msec(300), .suspendDuration = EmuDuration::usec(30)},
+		.program{
+			.shortAbortReset = false, .bitRaiseError = false, .suspend = true, .enhancedSuspend = true, .bufferPageSize = 256,
+			.duration = EmuDuration::usec(150), .additionalDuration = EmuDuration::usec(1.0), .suspendDuration = EmuDuration::usec(23.5)
+		},
+		.cfi{
+			.command = true, .withAutoSelect = true, .exitCommand = true, .commandMask = 0xFF, .readMask = 0x7F,
+			.systemInterface{
+				.supply = {.minVcc = 0x27, .maxVcc = 0x36, .minVpp = 0x00, .maxVpp = 0x00},
+				.typTimeout     = {.singleProgram = 256, .multiProgram = 256, .sectorErase = 512, .chipErase = 524288},
+				.maxTimeoutMult = {.singleProgram =   8, .multiProgram =   8, .sectorErase =   2, .chipErase =     1}},
+			.primaryAlgorithm{
+				.version = {.major = 1, .minor = 3},
+				.addressSensitiveUnlock = 0,
+				.siliconRevision = 8,
+				.eraseSuspend = 2,
+				.sectorProtect = 1,
+				.sectorTemporaryUnprotect = 0,
+				.sectorProtectScheme = 8,
+				.simultaneousOperation = 0,
+				.burstMode = 0,
+				.pageMode = 2,
+				.supply = {.minAcc = 0xB5, .maxAcc = 0xC5},
+				.bootBlockFlag = 0x04,
+				.programSuspend = 1,
+			},
+		},
+		.misc{.statusCommand = true, .continuityCommand = true, .readyPin = true},
+	}};
 }
 
 } // namespace openmsx

@@ -19,10 +19,20 @@
 
 namespace openmsx {
 
+// The mapper has 12 bits of bank number, 64 MB: the smallest chip that holds the ROM.
+static const AmdFlash::ValidatedChip& chipFor(size_t size)
+{
+	static constexpr size_t MB = 1024 * 1024;
+	if (size <=  8 * MB) return AmdFlashChip::S29GL064S70TFI040;
+	if (size <= 16 * MB) return AmdFlashChip::S29GL128S;
+	if (size <= 32 * MB) return AmdFlashChip::S29GL256S;
+	return AmdFlashChip::S29GL512S;
+}
+
 RomAscii16X::RomAscii16X(DeviceConfig& config, Rom&& rom_)
 	: MSXRom(config, std::move(rom_))
 	, debuggable(*this)
-	, flash(rom, AmdFlashChip::S29GL064S70TFI040, {}, config)
+	, flash(rom, chipFor(rom.size()), {}, config)
 {
 }
 
